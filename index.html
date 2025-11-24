@@ -1,0 +1,1579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>X计划：深夜制裁</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+SC:wght@400;700;900&display=swap" rel="stylesheet">
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+      body {
+        font-family: 'DotGothic16', 'Noto Sans SC', sans-serif;
+        background-color: #0f172a;
+        color: white;
+        overflow: hidden;
+        touch-action: manipulation;
+        image-rendering: pixelated;
+        margin: 0;
+        padding: 0;
+      }
+      .shake {
+        animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+      }
+      @keyframes shake {
+        10%, 90% { transform: translate3d(-2px, 0, 0); }
+        20%, 80% { transform: translate3d(4px, 0, 0); }
+        30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+        40%, 60% { transform: translate3d(6px, 0, 0); }
+      }
+      .soul-fly {
+        animation: soulFly 2s forwards steps(20);
+      }
+      @keyframes soulFly {
+        0% { transform: translateY(0); opacity: 0.8; }
+        100% { transform: translateY(-200px); opacity: 0; }
+      }
+      
+      /* Custom scrollbar */
+      ::-webkit-scrollbar {
+        width: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #1e293b; 
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #475569; 
+        border-radius: 4px;
+      }
+      
+      /* Retro Button Shadow */
+      .btn-pixel {
+        box-shadow: 4px 4px 0px 0px rgba(0,0,0,0.5);
+      }
+      .btn-pixel:active {
+        box-shadow: 0px 0px 0px 0px rgba(0,0,0,0.5);
+        transform: translate(4px, 4px);
+      }
+
+      /* Floating Heal Text Animation */
+      .heal-float {
+          animation: floatUp 1s ease-out forwards;
+      }
+      @keyframes floatUp {
+          0% { transform: translateY(0); opacity: 1; }
+          100% { transform: translateY(-30px); opacity: 0; }
+      }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel" data-presets="env,react">
+        const { useState, useEffect, useRef } = React;
+
+        // --- Types & Enums (Simulated in JS) ---
+        
+        const GameState = {
+            MENU: 'MENU',
+            OPENING: 'OPENING',
+            PLAYING: 'PLAYING',
+            VICTORY: 'VICTORY',
+            DEFEAT: 'DEFEAT'
+        };
+
+        const SkillType = {
+            DUNG: 'DUNG',
+            SLAP: 'SLAP',
+            WHIP: 'WHIP',
+            KICK: 'KICK',
+            ULTIMATE: 'ULTIMATE'
+        };
+
+        // --- Constants ---
+
+        const MAX_HP = 20;
+        const MAX_RAGE = 20;
+        const GAME_DURATION_SEC = 60;
+        const HP_REGEN_INTERVAL_MS = 2000;
+        const HP_REGEN_AMOUNT = 1;
+        const DAMAGE_PER_HIT = 1;
+
+        const BOSS_TRASH_TALK = [
+            "你前途没有了！",
+            "你完了！",
+            "我要开除你！",
+            "你废了！",
+            "你给我记住！",
+            "你给我小心着点！",
+            "你给我等着！"
+        ];
+
+        const BOSS_BEG_TALK = [
+            "我错了！",
+            "饶了我吧！",
+            "我管你叫爸！"
+        ];
+
+        const SKILLS = {
+            [SkillType.DUNG]: {
+                id: SkillType.DUNG,
+                name: "我投翔",
+                icon: "💩",
+                description: "远程投掷",
+                color: "bg-amber-700"
+            },
+            [SkillType.SLAP]: {
+                id: SkillType.SLAP,
+                name: "降龙十八掌",
+                icon: "🖐️",
+                description: "瞬间连击",
+                color: "bg-red-500"
+            },
+            [SkillType.WHIP]: {
+                id: SkillType.WHIP,
+                name: "闪电五连鞭",
+                icon: "⚡", 
+                description: "强力抽击",
+                color: "bg-purple-600"
+            },
+            [SkillType.KICK]: {
+                id: SkillType.KICK,
+                name: "奥特飞踢",
+                icon: "🦶",
+                description: "空中重击",
+                color: "bg-orange-600"
+            },
+            [SkillType.ULTIMATE]: {
+                id: SkillType.ULTIMATE,
+                name: "屎淹七军", // Updated Name
+                icon: "💀",
+                description: "终极净化",
+                color: "bg-green-900"
+            }
+        };
+
+        // --- Audio Manager (Synthesizer) ---
+        const playSound = (type) => {
+            // Simple Web Audio API Synth to avoid external assets
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            
+            const ctx = new AudioContext();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            const now = ctx.currentTime;
+
+            switch(type) {
+                case 'slap': // Snap
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(800, now);
+                    osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                    break;
+                case 'kick': // Boom
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.exponentialRampToValueAtTime(40, now + 0.3);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'whip': // Swish
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(1000, now);
+                    osc.frequency.linearRampToValueAtTime(200, now + 0.15);
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.15);
+                    osc.start(now);
+                    osc.stop(now + 0.15);
+                    break;
+                case 'dung': // Splat
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.linearRampToValueAtTime(100, now + 0.2);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                    break;
+                case 'heal': // Ding
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(400, now);
+                    osc.frequency.linearRampToValueAtTime(800, now + 0.2);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                    break;
+                case 'ultimate': // Rumble
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(100, now);
+                    osc.frequency.linearRampToValueAtTime(50, now + 2.0);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.linearRampToValueAtTime(0, now + 2.0);
+                    osc.start(now);
+                    osc.stop(now + 2.0);
+                    break;
+            }
+        };
+
+
+        // --- Components: PixelCharacters ---
+
+        const PixelPlayer = ({ className, style, pose = 'idle', isMasked = true, facing = 'right' }) => {
+            const transform = facing === 'left' ? 'scale(-1, 1)' : 'scale(1, 1)';
+            const centerOrigin = { transformOrigin: '16px 32px' };
+
+            // Colors
+            const cSkin = "#fca5a5"; 
+            const cBlack = "#0f172a"; 
+            const cDark = "#1e293b"; 
+            const cAccent = "#475569"; 
+            const cHighlight = "#94a3b8"; 
+            const cRed = "#7f1d1d"; 
+
+            return (
+                <svg viewBox="0 0 32 64" className={className} style={{...style, ...centerOrigin, transform: facing === 'left' ? 'scaleX(-1)' : undefined}} shapeRendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <filter id="charShadow" x="-50%" y="-20%" width="200%" height="200%">
+                    <feDropShadow dx="1" dy="2" stdDeviation="0" floodColor="#000000" floodOpacity="0.5"/>
+                    </filter>
+                </defs>
+                
+                <g filter="url(#charShadow)">
+                    
+                    {/* LEGS */}
+                    <g transform={pose === 'walk' ? 'translate(-2,0)' : ''}>
+                        <rect x="10" y="44" width="5" height="18" fill={cBlack} />
+                        <rect x="10" y="62" width="6" height="2" fill="black" />
+                        <rect x="11" y="46" width="2" height="6" fill={cDark} /> 
+                    </g>
+
+                    <g transform={pose === 'walk' ? 'translate(4, -2)' : pose === 'kick' ? 'translate(4, -10) rotate(-60 16 40)' : ''}>
+                        <rect x="18" y="44" width="5" height="18" fill={cBlack} />
+                        <rect x="18" y="62" width="6" height="2" fill="black" />
+                        <rect x="19" y="46" width="2" height="6" fill={cDark} />
+                        {pose === 'kick' && (
+                            <rect x="18" y="62" width="6" height="2" fill={cRed} />
+                        )}
+                    </g>
+
+                    {/* TORSO */}
+                    <rect x="11" y="24" width="12" height="22" fill={cBlack} />
+                    <rect x="10" y="25" width="14" height="10" fill={cDark} />
+                    <rect x="12" y="27" width="10" height="6" fill={cAccent} />
+                    
+                    <rect x="10" y="40" width="14" height="4" fill="#000" />
+                    <rect x="15" y="40" width="4" height="4" fill={cHighlight} />
+
+                    {/* HEAD */}
+                    <g transform={pose === 'walk' ? 'translate(1,1)' : ''}>
+                        <path d="M9 5 L25 5 L25 22 L9 22 Z" fill={cBlack} />
+                        <rect x="11" y="10" width="12" height="10" fill={cSkin} /> 
+                        <rect x="11" y="14" width="12" height="8" fill={cDark} />
+                        <rect x="14" y="15" width="6" height="6" fill="#000" opacity="0.3" />
+                        
+                        {isMasked ? (
+                            <g>
+                                <rect x="13" y="11" width="3" height="2" fill="#ef4444" />
+                                <rect x="19" y="11" width="3" height="2" fill="#ef4444" />
+                            </g>
+                        ) : (
+                            <g>
+                                <rect x="14" y="12" width="2" height="2" fill="#fff" />
+                                <rect x="15" y="12" width="1" height="1" fill="#000" />
+                                <rect x="20" y="12" width="2" height="2" fill="#fff" />
+                                <rect x="21" y="12" width="1" height="1" fill="#000" />
+                            </g>
+                        )}
+                        
+                        <rect x="25" y="8" width="6" height="2" fill={cRed} />
+                        <rect x="25" y="8" width="8" height="2" fill={cRed} transform="rotate(20 25 9)" />
+                    </g>
+
+                    {/* ARMS */}
+                    <g transform={pose === 'attack' || pose === 'throw' ? 'rotate(45 13 26)' : ''}>
+                        <rect x="8" y="26" width="4" height="14" fill={cDark} />
+                        <rect x="8" y="38" width="4" height="4" fill="black" /> 
+                    </g>
+
+                    {pose === 'stick_raised' ? (
+                        <g transform="rotate(-130 22 26)">
+                            <rect x="22" y="26" width="4" height="14" fill={cDark} />
+                            <rect x="22" y="38" width="4" height="4" fill="black" />
+                            <g transform="translate(22, 38) rotate(130)"> 
+                            <path d="M-2 0 Q -6 5 -2 10 Q 2 5 -2 0" fill="none" stroke="#d97706" strokeWidth="2" />
+                            <path d="M-2 8 Q 2 15 -4 20" fill="none" stroke="#d97706" strokeWidth="2" />
+                            </g>
+                        </g>
+                    ) : pose === 'stick_attack' ? (
+                        <g transform="rotate(45 22 26)">
+                            <rect x="22" y="26" width="4" height="14" fill={cDark} />
+                            <rect x="22" y="38" width="4" height="4" fill="black" />
+                            <rect x="23" y="30" width="3" height="48" fill="#a16207" transform="rotate(180 24 38)" />
+                        </g>
+                    ) : pose === 'hold_hose' ? (
+                        <g transform="rotate(-20 22 26)">
+                            <rect x="22" y="26" width="4" height="14" fill={cDark} />
+                            <rect x="22" y="38" width="4" height="4" fill="black" />
+                            <rect x="20" y="38" width="10" height="4" fill="#333" />
+                            <rect x="18" y="36" width="2" height="8" fill="#111" />
+                            <rect x="28" y="39" width="6" height="2" fill="#555" />
+                        </g>
+                    ) : pose === 'throw' ? (
+                        <g transform="rotate(-45 22 26)">
+                            <rect x="22" y="26" width="4" height="14" fill={cDark} />
+                            <rect x="22" y="38" width="4" height="4" fill="black" />
+                        </g>
+                    ) : pose === 'attack' ? (
+                        <g transform="rotate(-60 22 26)">
+                            <rect x="22" y="26" width="4" height="14" fill={cDark} />
+                            <rect x="22" y="38" width="4" height="4" fill="black" />
+                        </g>
+                    ) : (
+                        <g>
+                            <rect x="22" y="26" width="4" height="14" fill={cDark} />
+                            <rect x="22" y="38" width="4" height="4" fill="black" />
+                        </g>
+                    )}
+
+                </g>
+                </svg>
+            );
+        };
+
+        const PixelBoss = ({ className, style, state = 'tied', gender = 'male', hasGlasses = false, hairStyle = 'short' }) => {
+            const isDead = state === 'dead';
+            const isBeast = gender === 'beast';
+            const isSleep = state === 'sleep'; 
+
+            const suitColor = "#334155";
+            const shirtColor = "#f8fafc";
+            const skinColor = isBeast ? "#a8a29e" : "#fdba74"; 
+            const tieColor = "#dc2626";
+            const hairColor = gender === 'female' ? "#451a03" : "#000000";
+
+            return (
+                <svg viewBox="0 0 32 64" className={className} style={style} shapeRendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <filter id="bossShadow" x="-50%" y="-20%" width="200%" height="200%">
+                    <feDropShadow dx="1" dy="1" stdDeviation="0" floodColor="#000000" floodOpacity="0.5"/>
+                    </filter>
+                </defs>
+
+                <g filter="url(#bossShadow)" style={{ filter: isDead ? 'grayscale(100%) brightness(0.7)' : 'none' }}>
+                    
+                    {isSleep ? (
+                        // Explicit Sleep State Rendering
+                        <g transform="translate(0, 10)">
+                            <rect x="4" y="20" width="24" height="14" fill={suitColor} rx="2" />
+                            <rect x="22" y="22" width="4" height="10" fill={suitColor} />
+                            <rect x="26" y="28" width="3" height="4" fill={skinColor} />
+                            
+                            {/* Head Side Profile */}
+                            <rect x="18" y="4" width="12" height="14" fill={skinColor} />
+                            <rect x="18" y="4" width="12" height="4" fill={hairColor} />
+                            <rect x="18" y="4" width="4" height="14" fill={hairColor} />
+                            
+                            {/* Nose */}
+                            <rect x="30" y="10" width="3" height="3" fill={skinColor} />
+                            
+                            {/* Closed Eye */}
+                            <rect x="26" y="9" width="3" height="1" fill="#000" />
+                            
+                            {/* Glasses */}
+                            {hasGlasses && (
+                                <g>
+                                    <rect x="24" y="9" width="4" height="2" stroke="black" strokeWidth="1" fill="rgba(255,255,255,0.4)" />
+                                    <rect x="24" y="10" width="5" height="1" fill="black" />
+                                </g>
+                            )}
+                            
+                            {/* Snoring Mouth */}
+                            <rect x="29" y="15" width="2" height="2" fill="#78350f" rx="1" />
+                        </g>
+                    ) : (
+                        // Normal / Tied State
+                        <>
+                            <rect x="11" y="44" width="4" height="16" fill="#1e293b" />
+                            <rect x="17" y="44" width="4" height="16" fill="#1e293b" />
+                            <rect x="11" y="60" width="4" height="2" fill="#000" />
+                            <rect x="17" y="60" width="4" height="2" fill="#000" />
+
+                            <rect x="9" y="24" width="14" height="20" fill={suitColor} />
+                            <rect x="11" y="24" width="10" height="20" fill={shirtColor} /> 
+                            <rect x="9" y="24" width="3" height="20" fill={suitColor} /> 
+                            <rect x="20" y="24" width="3" height="20" fill={suitColor} /> 
+                            
+                            <rect x="15" y="24" width="2" height="14" fill={tieColor} />
+                            <rect x="14" y="24" width="4" height="2" fill={tieColor} /> 
+
+                            {state === 'tied' ? (
+                                <>
+                                    <rect x="6" y="24" width="3" height="16" fill={suitColor} />
+                                    <rect x="23" y="24" width="3" height="16" fill={suitColor} />
+                                    <rect x="6" y="38" width="3" height="4" fill={skinColor} />
+                                    <rect x="23" y="38" width="3" height="4" fill={skinColor} />
+                                </>
+                            ) : (
+                                <>
+                                    <rect x="5" y="24" width="4" height="16" fill={suitColor} />
+                                    <rect x="23" y="24" width="4" height="16" fill={suitColor} />
+                                    <rect x="5" y="40" width="4" height="4" fill={skinColor} />
+                                    <rect x="23" y="40" width="4" height="4" fill={skinColor} />
+                                </>
+                            )}
+
+                            <rect x="10" y="6" width="12" height="14" fill={skinColor} />
+                            
+                            {isDead ? (
+                                <>
+                                    <path d="M12 10 L14 12 M14 10 L12 12" stroke="#333" strokeWidth="1" />
+                                    <path d="M18 10 L20 12 M20 10 L18 12" stroke="#333" strokeWidth="1" />
+                                    <rect x="13" y="15" width="6" height="1" fill="#333" />
+                                </>
+                            ) : (
+                                <>
+                                    <rect x="12" y="10" width="2" height="2" fill="#000" />
+                                    <rect x="18" y="10" width="2" height="2" fill="#000" />
+                                    
+                                    {hasGlasses && (
+                                        <>
+                                            <rect x="11" y="10" width="4" height="3" stroke="black" strokeWidth="1" fill="rgba(255,255,255,0.3)" />
+                                            <rect x="17" y="10" width="4" height="3" stroke="black" strokeWidth="1" fill="rgba(255,255,255,0.3)" />
+                                            <rect x="15" y="11" width="2" height="1" fill="black" />
+                                        </>
+                                    )}
+
+                                    <rect x="13" y="16" width="6" height="1" fill="#78350f" />
+                                </>
+                            )}
+
+                            <rect x="10" y="4" width="12" height="4" fill={hairColor} />
+                            
+                            {isBeast && (
+                                <>
+                                    <path d="M10 6 L6 2 L10 4 Z" fill="#e5e5e5" /> 
+                                    <path d="M22 6 L26 2 L22 4 Z" fill="#e5e5e5" /> 
+                                </>
+                            )}
+
+                            {hairStyle === 'long' ? (
+                                <>
+                                    <rect x="8" y="6" width="2" height="18" fill={hairColor} />
+                                    <rect x="22" y="6" width="2" height="18" fill={hairColor} />
+                                </>
+                            ) : (
+                                <>
+                                    <rect x="10" y="8" width="1" height="3" fill={hairColor} />
+                                    <rect x="21" y="8" width="1" height="3" fill={hairColor} />
+                                </>
+                            )}
+
+                            {state === 'tied' && (
+                                <>
+                                    <rect x="8" y="28" width="16" height="2" fill="#d97706" />
+                                    <rect x="8" y="32" width="16" height="2" fill="#d97706" />
+                                    <rect x="8" y="36" width="16" height="2" fill="#d97706" />
+                                </>
+                            )}
+                        </>
+                    )}
+                </g>
+                </svg>
+            );
+        };
+
+        // --- Component: MainMenu ---
+
+        const MainMenu = ({ onStart }) => {
+            const [view, setView] = useState('landing');
+            const [title, setTitle] = useState('领导'); // Default title Updated
+            const [name, setName] = useState('张三');
+            const [gender, setGender] = useState('male');
+            const [hasGlasses, setHasGlasses] = useState(true);
+            const [hairStyle, setHairStyle] = useState('short');
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (title && name) {
+                    onStart({ title, name, gender, hasGlasses, hairStyle });
+                }
+            };
+
+            if (view === 'landing') {
+                return (
+                <div className="flex flex-col items-center justify-center h-full w-full bg-slate-900 relative">
+                    <div className="absolute inset-0 bg-[linear-gradient(rgba(18,16,16,0)_50%,rgba(0,0,0,0.25)_50%),linear-gradient(90deg,rgba(255,0,0,0.06),rgba(0,255,0,0.02),rgba(0,0,255,0.06))] bg-[length:100%_4px,3px_100%] pointer-events-none z-50"></div>
+                    
+                    <div className="z-10 flex flex-col items-center animate-pulse">
+                    <h1 className="text-6xl md:text-7xl mb-12 text-transparent bg-clip-text bg-gradient-to-b from-red-500 to-red-900 tracking-widest drop-shadow-[8px_8px_0_rgba(0,0,0,1)] stroke-white" style={{ WebkitTextStroke: '2px white' }}>
+                        复仇计划
+                    </h1>
+
+                    <button 
+                        onClick={() => setView('customize')}
+                        className="px-10 py-6 bg-blue-600 hover:bg-blue-500 text-white font-black text-2xl border-4 border-blue-900 shadow-[8px_8px_0_#000] active:translate-y-1 active:shadow-none transition-all"
+                    >
+                        选择仇人
+                    </button>
+                    </div>
+                    
+                    <div className="absolute bottom-4 text-[10px] text-slate-600 font-mono">
+                    2025 WM.PROJECT.PRESS START.
+                    </div>
+                </div>
+                );
+            }
+
+            return (
+                <div className="flex items-center justify-center h-full w-full bg-slate-800 p-4">
+                <div className="w-full max-w-4xl bg-black border-4 border-slate-600 p-6 shadow-[10px_10px_0_#000] flex flex-col md:flex-row gap-8 relative">
+                    
+                    {/* Decorative screws */}
+                    <div className="absolute top-2 left-2 w-3 h-3 bg-slate-500 rounded-full" />
+                    <div className="absolute top-2 right-2 w-3 h-3 bg-slate-500 rounded-full" />
+                    <div className="absolute bottom-2 left-2 w-3 h-3 bg-slate-500 rounded-full" />
+                    <div className="absolute bottom-2 right-2 w-3 h-3 bg-slate-500 rounded-full" />
+
+                    <div className="flex-1 space-y-6">
+                        <h3 className="text-2xl text-yellow-500 border-b-4 border-yellow-700 pb-2 mb-4">目标档案</h3>
+                        
+                        <div className="grid grid-cols-2 gap-4">
+                        <div>
+                            <label className="text-slate-400 text-xs uppercase block mb-1">称呼</label>
+                            <input value={title} onChange={e => setTitle(e.target.value)} className="w-full bg-slate-900 border-2 border-slate-600 p-2 text-white focus:border-yellow-500 outline-none" />
+                        </div>
+                        <div>
+                            <label className="text-slate-400 text-xs uppercase block mb-1">姓名</label>
+                            <input value={name} onChange={e => setName(e.target.value)} className="w-full bg-slate-900 border-2 border-slate-600 p-2 text-white focus:border-yellow-500 outline-none" />
+                        </div>
+                        </div>
+
+                        <div>
+                            <label className="text-slate-400 text-xs uppercase block mb-2">性别</label>
+                            <div className="flex gap-2">
+                            {['male', 'female', 'beast'].map(g => (
+                                <button 
+                                    key={g} 
+                                    onClick={() => setGender(g)}
+                                    className={`flex-1 py-2 border-2 text-sm font-bold ${gender === g ? 'bg-red-600 border-white text-white' : 'bg-slate-800 border-slate-600 text-slate-500'}`}
+                                >
+                                    {g === 'male' ? '男' : g === 'female' ? '女' : '变态'}
+                                </button>
+                            ))}
+                            </div>
+                        </div>
+
+                        <div className="flex gap-4">
+                            <div className="flex-1">
+                            <label className="text-slate-400 text-xs uppercase block mb-2">发型</label>
+                            <div className="flex gap-2">
+                                <button onClick={() => setHairStyle('short')} className={`flex-1 py-2 border-2 text-xs ${hairStyle === 'short' ? 'bg-blue-600 border-white' : 'bg-slate-800 border-slate-600'}`}>短发</button>
+                                <button onClick={() => setHairStyle('long')} className={`flex-1 py-2 border-2 text-xs ${hairStyle === 'long' ? 'bg-blue-600 border-white' : 'bg-slate-800 border-slate-600'}`}>长发</button>
+                            </div>
+                            </div>
+                            <div className="flex-1">
+                            <label className="text-slate-400 text-xs uppercase block mb-2">配饰</label>
+                            <button onClick={() => setHasGlasses(!hasGlasses)} className={`w-full py-2 border-2 text-xs ${hasGlasses ? 'bg-green-600 border-white' : 'bg-slate-800 border-slate-600'}`}>
+                                {hasGlasses ? '戴眼镜' : '不戴眼镜'}
+                            </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="flex-1 flex flex-col items-center justify-between bg-slate-900 border-4 border-slate-700 p-4 relative overflow-hidden">
+                        <div className="absolute top-2 left-2 text-xs text-green-500 font-mono">PREVIEW_MODE</div>
+                        
+                        <div className="flex-1 flex items-center justify-center w-full">
+                            <div className="w-32 h-64 relative">
+                                <PixelBoss 
+                                state="idle"
+                                gender={gender}
+                                hasGlasses={hasGlasses}
+                                hairStyle={hairStyle}
+                                className="w-full h-full drop-shadow-2xl"
+                                />
+                            </div>
+                        </div>
+                        
+                        <div className="w-full bg-black border-t-2 border-slate-700 p-2 text-center">
+                            <div className="text-yellow-500 font-bold">{title} {name}</div>
+                            <div className="text-slate-500 text-xs">HP: 20/20 | 嘴臭等级: S</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div className="absolute bottom-10 w-full flex justify-center">
+                    <button 
+                        onClick={handleSubmit}
+                        className="px-16 py-4 bg-red-600 hover:bg-red-500 text-white font-black text-3xl border-4 border-white shadow-[0_0_20px_rgba(220,38,38,0.6)] animate-bounce"
+                    >
+                        开始复仇
+                    </button>
+                </div>
+                </div>
+            );
+        };
+
+        // --- Component: OpeningAnimation ---
+
+        const OpeningAnimation = ({ bossInfo, onComplete }) => {
+            const [step, setStep] = useState(0);
+            const [blackout, setBlackout] = useState(false);
+
+            useEffect(() => {
+                const timers = [];
+                
+                timers.push(setTimeout(() => setStep(1), 100));
+                timers.push(setTimeout(() => setBlackout(true), 3400));
+                timers.push(setTimeout(() => onComplete(), 5400));
+
+                return () => timers.forEach(clearTimeout);
+            }, []);
+
+            return (
+                <div className="w-full h-full relative bg-black overflow-hidden flex flex-col items-center justify-center font-['DotGothic16'] select-none">
+                
+                <div className="absolute top-10 z-50 text-white text-2xl font-bold tracking-widest drop-shadow-[0_2px_0_rgba(0,0,0,1)] border-b-2 border-white pb-1 animate-pulse">
+                    {bossInfo.title} {bossInfo.name} 的家
+                </div>
+
+                <div className="absolute top-4 right-4 z-50 opacity-80 scale-75 origin-top-right">
+                    <div className="w-24 h-24 bg-amber-100 border-4 border-amber-800 shadow-xl overflow-hidden relative rotate-3">
+                        <div className="absolute top-1 left-1/2 -translate-x-1/2 text-[10px] font-bold text-amber-900 border-b border-amber-900">通缉令</div>
+                        <div className="w-full h-full flex items-center justify-center pt-2">
+                            <div className="w-12 h-16 scale-150">
+                                <PixelBoss 
+                                    state="idle" 
+                                    gender={bossInfo.gender} 
+                                    hasGlasses={bossInfo.hasGlasses}
+                                    hairStyle={bossInfo.hairStyle}
+                                />
+                            </div>
+                        </div>
+                        <div className="absolute bottom-0 w-full bg-amber-900 text-white text-[8px] text-center">{bossInfo.title} {bossInfo.name}</div>
+                    </div>
+                </div>
+
+                <div className={`absolute inset-0 bg-slate-900 transition-opacity duration-1000 flex items-center justify-center`}>
+                    <div className="relative w-full max-w-2xl h-96 bg-slate-800 border-4 border-slate-950 overflow-hidden shadow-2xl">
+                        <div className="absolute top-6 left-12 w-16 h-16 bg-yellow-100 rounded-full shadow-[0_0_20px_rgba(255,255,255,0.4)] opacity-80" />
+                        <div className="absolute top-4 left-10 w-24 h-24 border-4 border-slate-700 bg-blue-900/30">
+                            <div className="w-full h-[2px] bg-slate-700 absolute top-1/2"></div>
+                            <div className="h-full w-[2px] bg-slate-700 absolute left-1/2"></div>
+                        </div>
+                        
+                        <div className="absolute bottom-0 w-full h-16 bg-amber-900 border-t-4 border-black" />
+
+                        <div className="absolute bottom-16 w-full h-full flex px-10">
+                            
+                            {/* Bed & Sleeping Boss - LOW BED */}
+                            <div className="absolute right-24 bottom-2 z-10">
+                            {/* Headboard */}
+                            <div className="absolute right-[-10px] bottom-0 w-4 h-20 bg-amber-950 rounded-t-sm border-2 border-black"></div>
+
+                            {/* Bed Frame */}
+                            <div className="w-48 h-10 bg-blue-900 border-2 border-black rounded-sm relative shadow-lg">
+                                {/* Mattress side */}
+                                <div className="absolute -top-4 w-full h-4 bg-white border-x-2 border-t-2 border-black"></div>
+
+                                {/* Pillow */}
+                                <div className="absolute -top-8 right-2 w-12 h-6 bg-white border-2 border-slate-300 rounded-sm" />
+                                
+                                {/* Boss lying down (Side Profile) */}
+                                <div className="absolute -top-12 right-6 w-32 h-16">
+                                    {/* We use scale-x to ensure he faces left towards the room */}
+                                    <PixelBoss 
+                                        state="sleep" 
+                                        gender={bossInfo.gender} 
+                                        hasGlasses={bossInfo.hasGlasses}
+                                        hairStyle={bossInfo.hairStyle}
+                                        className="w-full h-full transform scale-x-[-1]" 
+                                    />
+                                </div>
+
+                                {/* Blanket */}
+                                <div className="absolute -top-8 left-0 w-36 h-12 bg-blue-800 border-2 border-black rounded-tl-lg opacity-95">
+                                    <div className="w-full h-full bg-[linear-gradient(45deg,transparent_25%,rgba(0,0,0,0.2)_25%,rgba(0,0,0,0.2)_50%,transparent_50%,transparent_75%,rgba(0,0,0,0.2)_75%,rgba(0,0,0,0.2)_100%)] bg-[length:10px_10px]"></div>
+                                </div>
+
+                                <div className="absolute -top-24 right-10 text-white text-xl animate-bounce">
+                                    Zzz...
+                                </div>
+                            </div>
+                            </div>
+                            
+                            {/* Player Movement - Walk in with stick raised */}
+                            <div 
+                            className={`absolute bottom-0 left-0 w-20 h-40 z-20 transition-all ease-linear`}
+                            style={{ 
+                                transitionDuration: '1500ms',
+                                transform: step === 0 ? 'translateX(-150px)' : 'translateX(120px)',
+                            }}
+                            >
+                            <PixelPlayer 
+                                pose={'stick_raised'} 
+                                facing="right"
+                                className={`w-full h-full`} 
+                            />
+                            </div>
+
+                        </div>
+                    </div>
+                </div>
+
+                {/* Blackout Transition - Smooth Cinematic Fade */}
+                <div 
+                className={`absolute inset-0 bg-black z-[100] transition-opacity duration-[2000ms] ease-in-out ${blackout ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+                ></div>
+
+                </div>
+            );
+        };
+
+        // --- Component: GameScene ---
+
+        const GameScene = ({ gameState, bossInfo, onGameEnd, onRestart }) => {
+            const [hp, setHp] = useState(MAX_HP);
+            const [rage, setRage] = useState(0);
+            const [timeLeft, setTimeLeft] = useState(0); 
+            const [selectedSkill, setSelectedSkill] = useState(SkillType.SLAP);
+            const [bossDialogue, setBossDialogue] = useState(null);
+            const [flashSkillName, setFlashSkillName] = useState(null);
+            const [critHit, setCritHit] = useState(false);
+            const [ultTextVisible, setUltTextVisible] = useState(false);
+            
+            // New state for healing effects
+            const [healEffects, setHealEffects] = useState([]); // Array of {id, x, y}
+
+            // Animation States
+            const [isPlayerAttacking, setIsPlayerAttacking] = useState(false);
+            const [bossShake, setBossShake] = useState(false);
+            const [projectile, setProjectile] = useState({ type: SkillType.DUNG, active: false });
+            const [ultStep, setUltStep] = useState(0); 
+            const [lightningActive, setLightningActive] = useState(false);
+            const [whipStyle, setWhipStyle] = useState(0);
+
+            // Refs
+            const gameLoopRef = useRef(null);
+            const hpRegenRef = useRef(null);
+            const dialogueTimerRef = useRef(null);
+            const shakeTimerRef = useRef(null);
+            const gameEndedRef = useRef(false);
+            const flashTimerRef = useRef(null); 
+
+            // --- Helpers ---
+            const showFlashName = (name) => {
+                if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
+                setFlashSkillName(name);
+                flashTimerRef.current = setTimeout(() => {
+                    setFlashSkillName(null);
+                    flashTimerRef.current = null;
+                }, 1000);
+            };
+
+            const addHealEffect = () => {
+                const id = Date.now();
+                setHealEffects(prev => [...prev, { id }]);
+                playSound('heal');
+                setTimeout(() => {
+                    setHealEffects(prev => prev.filter(e => e.id !== id));
+                }, 1000);
+            };
+
+            // --- Game Loop: Timer ---
+            useEffect(() => {
+                if (gameState !== GameState.PLAYING) {
+                    if (gameState === GameState.MENU) gameEndedRef.current = false;
+                    return;
+                }
+                
+                if (ultStep > 0) return;
+
+                gameLoopRef.current = setInterval(() => {
+                if (gameEndedRef.current) return;
+
+                setTimeLeft((prev) => {
+                    if (gameEndedRef.current) return prev;
+
+                    if (prev >= GAME_DURATION_SEC) {
+                    if (gameLoopRef.current) clearInterval(gameLoopRef.current);
+                    if (!gameEndedRef.current) {
+                        gameEndedRef.current = true;
+                        onGameEnd('lose');
+                    }
+                    return prev;
+                    }
+                    return prev + 1;
+                });
+                }, 1000);
+
+                return () => {
+                if (gameLoopRef.current) clearInterval(gameLoopRef.current);
+                };
+            }, [gameState, ultStep]);
+
+            // --- Game Loop: HP Regen ---
+            useEffect(() => {
+                if (gameState !== GameState.PLAYING || ultStep > 0) return; 
+
+                hpRegenRef.current = setInterval(() => {
+                    setHp((prev) => {
+                        if (prev < MAX_HP) {
+                            addHealEffect(); // Visual + Sound
+                            return Math.min(prev + HP_REGEN_AMOUNT, MAX_HP);
+                        }
+                        return prev;
+                    });
+                }, HP_REGEN_INTERVAL_MS);
+
+                return () => {
+                if (hpRegenRef.current) clearInterval(hpRegenRef.current);
+                };
+            }, [gameState, ultStep]);
+
+            // Initialize game ended ref when starting
+            useEffect(() => {
+                if (gameState === GameState.PLAYING) {
+                    gameEndedRef.current = false;
+                    setHp(MAX_HP);
+                    setTimeLeft(0);
+                    setRage(0);
+                    setUltStep(0);
+                    
+                    // Initial Dialogue
+                    if (dialogueTimerRef.current) clearTimeout(dialogueTimerRef.current);
+                    setBossDialogue("大傻春！你要干什么！");
+                    dialogueTimerRef.current = setTimeout(() => {
+                        setBossDialogue(null);
+                    }, 3000);
+                }
+            }, [gameState]);
+
+            // --- Logic: Attack Handler ---
+            const triggerBossReaction = (isUlt = false, damageMultiplier = 1, silent = false) => {
+                // Shake Management
+                if (shakeTimerRef.current) clearTimeout(shakeTimerRef.current);
+                setBossShake(true);
+                shakeTimerRef.current = setTimeout(() => setBossShake(false), 500);
+
+                // HP Damage
+                if (!isUlt) {
+                    const totalDamage = DAMAGE_PER_HIT * damageMultiplier;
+                    
+                    setHp((prev) => {
+                        const newHp = Math.max(0, prev - totalDamage);
+                        if (newHp === 0 && !isUlt) {
+                            if (!gameEndedRef.current) {
+                                gameEndedRef.current = true;
+                                onGameEnd('win');
+                            }
+                        }
+                        return newHp;
+                    });
+
+                    // Dialogue
+                    if (!silent) {
+                        const isLowHp = hp <= 5;
+                        const pool = isLowHp ? BOSS_BEG_TALK : BOSS_TRASH_TALK;
+                        const text = pool[Math.floor(Math.random() * pool.length)];
+                        
+                        if (dialogueTimerRef.current) {
+                            clearTimeout(dialogueTimerRef.current);
+                        }
+                        
+                        setBossDialogue(text);
+                        
+                        dialogueTimerRef.current = setTimeout(() => {
+                            setBossDialogue(null);
+                            dialogueTimerRef.current = null;
+                        }, 3000);
+                    }
+
+                    setRage((prev) => Math.min(prev + totalDamage, MAX_RAGE));
+                }
+            };
+
+            const handleSkillSelect = (skill) => {
+                setSelectedSkill(skill);
+                showFlashName(SKILLS[skill].name); 
+            };
+
+            const handleAttack = () => {
+                if (gameState !== GameState.PLAYING || isPlayerAttacking || ultStep > 0) return;
+
+                setIsPlayerAttacking(true);
+                
+                // Show skill name
+                if (selectedSkill !== SkillType.ULTIMATE) {
+                    showFlashName(SKILLS[selectedSkill].name);
+                }
+
+                if (selectedSkill === SkillType.ULTIMATE) {
+                    if (rage < MAX_RAGE) return; 
+                    handleUltimate();
+                    return;
+                }
+
+                // Play Sound based on skill type
+                switch(selectedSkill) {
+                    case SkillType.DUNG: playSound('dung'); break;
+                    case SkillType.SLAP: playSound('slap'); break;
+                    case SkillType.WHIP: playSound('whip'); break;
+                    case SkillType.KICK: playSound('kick'); break;
+                }
+
+                // Standard Attacks
+                switch (selectedSkill) {
+                case SkillType.DUNG:
+                    // Faster Dung
+                    setTimeout(() => setProjectile({ type: SkillType.DUNG, active: true }), 50);
+                    setTimeout(() => {
+                    setProjectile({ type: SkillType.DUNG, active: false });
+                    triggerBossReaction();
+                    setIsPlayerAttacking(false);
+                    }, 400); 
+                    break;
+
+                case SkillType.SLAP:
+                    const isCrit = Math.random() < 0.25; 
+                    if (isCrit) {
+                        setCritHit(true);
+                        setTimeout(() => setCritHit(false), 1000);
+                    }
+
+                    setTimeout(() => triggerBossReaction(false, isCrit ? 4 : 1), 300); 
+                    setTimeout(() => {
+                        triggerBossReaction(false, isCrit ? 4 : 1);
+                        setIsPlayerAttacking(false);
+                    }, 800);
+                    break;
+
+                case SkillType.WHIP:
+                    // 5 Rapid Hits Logic
+                    let hitCount = 0;
+                    const interval = setInterval(() => {
+                        hitCount++;
+                        setWhipStyle(Math.floor(Math.random() * 4)); 
+                        setLightningActive(true);
+                        setTimeout(() => setLightningActive(false), 50); // Short flash
+                        
+                        triggerBossReaction(false, 0.2, hitCount > 1); 
+                        // Replay sound for each whip crack
+                        if (hitCount > 1) playSound('whip');
+
+                        if (hitCount >= 5) {
+                            clearInterval(interval);
+                            setIsPlayerAttacking(false);
+                        }
+                    }, 100);
+                    break;
+
+                case SkillType.KICK:
+                    setTimeout(() => triggerBossReaction(false, 2), 600);
+                    setTimeout(() => setIsPlayerAttacking(false), 1000);
+                    break;
+                    
+                default:
+                    setIsPlayerAttacking(false);
+                }
+            };
+
+            const handleUltimate = () => {
+                setUltStep(1); 
+                playSound('ultimate'); // Play rumble
+                
+                setUltTextVisible(true);
+                setTimeout(() => setUltTextVisible(false), 2000);
+                
+                if (dialogueTimerRef.current) {
+                    clearTimeout(dialogueTimerRef.current);
+                }
+
+                setBossDialogue("不要啊");
+                setTimeout(() => setBossDialogue("救命！！"), 1500);
+                setTimeout(() => setBossDialogue("NO！！"), 3000);
+                
+                setTimeout(() => setUltStep(2), 1000); 
+                setTimeout(() => setUltStep(3), 2500); 
+                
+                // During spray
+                const sprayInterval = setInterval(() => {
+                    setBossShake(true);
+                    setTimeout(() => setBossShake(false), 100);
+                }, 200);
+
+                setTimeout(() => {
+                    clearInterval(sprayInterval);
+                    setBossDialogue(null); 
+                    setHp(0); 
+                    setUltStep(4); 
+                }, 7500); 
+
+                setTimeout(() => {
+                    gameEndedRef.current = true;
+                    onGameEnd('win');
+                }, 9500);
+            };
+
+            // --- Render Helpers ---
+
+            const renderUltMachinery = () => {
+                if (ultStep < 2) return null;
+                return (
+                    <div className="absolute bottom-[8%] left-0 w-full h-[300px] z-10 flex items-end">
+                        {/* Septic Tank - Massive, on the left */}
+                        <div className="w-[30%] h-[200px] bg-stone-800 border-r-4 border-stone-900 relative flex items-center justify-center -ml-2">
+                            <div className="absolute inset-0 bg-[repeating-linear-gradient(45deg,transparent,transparent_20px,rgba(0,0,0,0.5)_20px,rgba(0,0,0,0.5)_22px)]"></div>
+                            <div className="absolute top-0 w-full h-8 bg-stone-700 border-b-4 border-stone-900"></div>
+                            {/* Label */}
+                            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-black border border-white px-2 py-1 text-white text-xl font-bold z-10">
+                                化粪池
+                            </div>
+                        </div>
+                        
+                        {/* Connection Pipe Tank -> Pump */}
+                        <div className="w-[10%] h-6 bg-stone-600 mb-10 border-y-2 border-black"></div>
+
+                        {/* Pump */}
+                        <div className="w-[15%] h-[120px] bg-red-900 border-4 border-black relative flex flex-col items-center justify-end">
+                            <div className="w-full h-full bg-[linear-gradient(to_bottom,rgba(0,0,0,0.2),transparent)]"></div>
+                            <div className="w-[80%] h-[40%] bg-stone-800 rounded-t-xl border-2 border-stone-600 animate-pulse"></div>
+                            {/* Gauge */}
+                            <div className="absolute top-4 w-8 h-8 bg-white rounded-full border-2 border-black flex items-center justify-center">
+                                <div className="w-1 h-3 bg-red-600 origin-bottom animate-spin"></div>
+                            </div>
+                        </div>
+
+                        {/* Pipe Nozzle Aiming Up/Right towards Boss */}
+                        <div className="absolute left-[calc(55%)] bottom-[100px] w-10 h-20 bg-stone-600 transform rotate-45 border-2 border-black z-0">
+                            <div className="w-full h-full bg-gradient-to-r from-black/20 to-transparent"></div>
+                        </div>
+                    </div>
+                );
+            }
+
+            const renderBoss = () => {
+                const containerStyle = ultStep > 0 
+                ? "right-[5%] bottom-[160px] scale-75 origin-bottom transition-all duration-1000"
+                : "right-[10%] bottom-24 transition-transform";
+
+                return (
+                    <div className={`absolute flex flex-col items-center z-10 ${containerStyle}`}>
+                    
+                    {/* Dialogue Bubble - Lowered - NO SHAKE */}
+                    {bossDialogue && (
+                        <div className="absolute top-12 -left-20 bg-white text-black px-3 py-2 rounded-xl border-4 border-black shadow-[4px_4px_0_#000] whitespace-nowrap z-50 animate-bounce font-bold text-xs">
+                        {bossDialogue}
+                        <div className="absolute top-4 -right-[14px] w-0 h-0 border-t-[10px] border-t-transparent border-b-[10px] border-b-transparent border-l-[14px] border-l-black"></div>
+                        <div className="absolute top-[18px] -right-[8px] w-0 h-0 border-t-[8px] border-t-transparent border-b-[8px] border-b-transparent border-l-[12px] border-l-white"></div>
+                        </div>
+                    )}
+                    
+                    {/* SHAKING GROUP: HP Bar + Boss Body */}
+                    <div className={`flex flex-col items-center ${bossShake ? 'shake' : ''}`}>
+                        {/* HP Bar - Moved down closer to boss */}
+                        <div className="w-24 h-4 bg-stone-900 border-2 border-stone-400 relative rounded-none overflow-hidden z-20 shadow-md">
+                            <div 
+                                className="h-full bg-gradient-to-r from-red-600 to-red-500 transition-all duration-300"
+                                style={{ width: `${(hp / MAX_HP) * 100}%` }} 
+                            />
+                        </div>
+
+                        {/* Tree + Boss Group */}
+                        <div className="relative flex flex-col items-center mt-1">
+                            {/* Heal Effects */}
+                            {healEffects.map(effect => (
+                                <div key={effect.id} className="absolute -top-10 left-1/2 transform -translate-x-1/2 text-green-400 font-bold text-xl z-50 heal-float" style={{ textShadow: '1px 1px 0 #000' }}>
+                                    +1
+                                </div>
+                            ))}
+
+                            {/* TALL Tree Trunk */}
+                            <div className="absolute bottom-0 w-16 h-[500px] bg-[#3f2e22] border-x-4 border-black z-0 flex flex-col items-center overflow-hidden">
+                                <div className="w-full h-full opacity-30 bg-[repeating-linear-gradient(45deg,transparent,transparent_10px,rgba(0,0,0,0.5)_10px,rgba(0,0,0,0.5)_12px)]"></div>
+                            </div>
+                            {/* Tree Canopy */}
+                            <div className="absolute bottom-[400px] text-[15rem] leading-none z-10 text-green-900 drop-shadow-xl">
+                                🌳
+                            </div>
+
+                            {/* Boss Ground Patch */}
+                            <div className="absolute bottom-[-10px] w-32 h-8 bg-[#271c19] rounded-full z-[-1] border border-black/50 blur-[1px]"></div>
+                            
+                            {/* Boss Sprite */}
+                            <div className="relative w-20 h-40 z-10 mt-20">
+                                <PixelBoss 
+                                    state={ultStep >= 4 ? 'dead' : 'tied'} 
+                                    gender={bossInfo.gender}
+                                    hasGlasses={bossInfo.hasGlasses}
+                                    hairStyle={bossInfo.hairStyle}
+                                    className={`w-full h-full ${ultStep === 3 ? 'animate-pulse text-amber-700' : ''}`}
+                                />
+                                
+                                {/* Lightning Overlay */}
+                                {lightningActive && (
+                                    <svg className="absolute inset-0 w-full h-full z-50 pointer-events-none drop-shadow-[0_0_10px_rgba(255,255,0,1)]" viewBox="0 0 100 200">
+                                        <path d="M50 0 L80 60 L40 60 L90 140 L30 140 L50 200" stroke="yellow" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+                                        <circle cx="50" cy="180" r="10" fill="white" className="animate-ping" />
+                                    </svg>
+                                )}
+
+                                {/* Soul Animation */}
+                                {ultStep === 4 && (
+                                    <div className="absolute top-0 left-0 w-full h-full opacity-50 soul-fly">
+                                    <PixelBoss 
+                                        state="dead" 
+                                        gender={bossInfo.gender} 
+                                        hasGlasses={bossInfo.hasGlasses}
+                                        hairStyle={bossInfo.hairStyle}
+                                        className="w-full h-full grayscale" 
+                                        />
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* Name Tag - Positioned below feet */}
+                            <div className="relative z-50 mt-1 bg-stone-900 px-3 py-1 border-2 border-amber-500 text-amber-500 font-bold text-xs whitespace-nowrap shadow-lg">
+                                {bossInfo.title} {bossInfo.name}
+                            </div>
+                        </div>
+                    </div>
+                    
+                    </div>
+                );
+            }
+
+            const renderPlayer = () => {
+                let playerClass = "absolute bottom-24 left-[15%] w-20 h-40 transition-all duration-300 z-20 ";
+                let pose = 'idle';
+                let style = {};
+
+                if (ultStep > 0) {
+                    // Ult Position: Stand next to pump, commanding
+                    playerClass = "absolute bottom-[140px] left-[50%] w-20 h-40 transition-all duration-1000 z-20 origin-bottom scale-75";
+                    pose = 'hold_hose'; // RECOVERED HOSE IN HAND
+                } else if (isPlayerAttacking) {
+                    if (selectedSkill === SkillType.SLAP) {
+                        playerClass += " translate-x-[50vw] scale-110"; 
+                        pose = 'attack';
+                    } else if (selectedSkill === SkillType.KICK) {
+                        playerClass += " translate-x-[40vw] -translate-y-[150px] rotate-[360deg]";
+                        pose = 'kick';
+                    } else if (selectedSkill === SkillType.DUNG) {
+                        playerClass += " -rotate-12";
+                        pose = 'throw';
+                    } else if (selectedSkill === SkillType.WHIP) {
+                        pose = 'attack';
+                    }
+                }
+
+                return (
+                    <div className={playerClass} style={style}>
+                        {/* Player Ground Patch */}
+                        <div className="absolute bottom-[-5px] left-1/2 -translate-x-1/2 w-24 h-6 bg-[#271c19] rounded-full z-[-1] border border-black/50 blur-[1px]"></div>
+
+                        {/* Selected Skill Name Pop-up */}
+                        {flashSkillName && (
+                            <div className="absolute -top-12 left-1/2 -translate-x-1/2 whitespace-nowrap bg-stone-900/90 text-amber-300 text-base font-bold px-3 py-1 rounded-md border-2 border-amber-500 animate-pulse z-50 shadow-[0_0_10px_rgba(251,191,36,0.5)]">
+                                {flashSkillName}
+                            </div>
+                        )}
+
+                        {/* CRIT TEXT - Left side of Player */}
+                        {critHit && (
+                            <div className="absolute top-0 -left-20 text-4xl font-black text-yellow-300 drop-shadow-[0_4px_0_#c2410c] animate-bounce z-[100] stroke-black whitespace-nowrap">
+                                暴击！
+                            </div>
+                        )}
+
+                        {/* ULT TEXT - Top of Player - Updated Text */}
+                        {ultTextVisible && (
+                            <div className="absolute -top-20 left-1/2 -translate-x-1/2 text-3xl font-black text-amber-700 bg-stone-900/80 border-2 border-amber-600 px-4 py-2 whitespace-nowrap z-[100] animate-pulse rounded-lg shadow-xl">
+                                屎淹七军
+                            </div>
+                        )}
+
+                        <PixelPlayer 
+                            pose={pose} 
+                            isMasked={true}
+                            facing="right"
+                            className="w-full h-full" 
+                        />
+                    </div>
+                );
+            };
+
+            const renderEffects = () => (
+                <>
+                    {/* Dung Projectile - Faster - 0.4s duration */}
+                    {projectile.active && projectile.type === SkillType.DUNG && (
+                        <div className="absolute bottom-80 left-[18%] text-3xl z-30"
+                            style={{ 
+                                animation: 'flyToBoss 0.4s linear forwards', 
+                            }}>
+                            <style>{`
+                                @keyframes flyToBoss {
+                                    0% { transform: translate(0, 0) rotate(0); }
+                                    50% { transform: translate(30vw, -20px) rotate(360deg); }
+                                    100% { transform: translate(60vw, 120px) rotate(720deg); } 
+                                }
+                            `}</style>
+                            💩
+                        </div>
+                    )}
+
+                    {/* Whip Effect - Randomized Variations - Moved Lower and Left */}
+                    {isPlayerAttacking && selectedSkill === SkillType.WHIP && (
+                        <div className="absolute bottom-[10px] left-[calc(15%+20px)] z-30 pointer-events-none filter drop-shadow-[0_0_8px_rgba(147,51,234,1)] origin-left transform translate-y-12">
+                            <svg width="600" height="300" viewBox="0 0 600 300" className="overflow-visible">
+                                <defs>
+                                    <linearGradient id="whipGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                        <stop offset="0%" stopColor="#d8b4fe" />
+                                        <stop offset="100%" stopColor="#7e22ce" />
+                                    </linearGradient>
+                                </defs>
+                                
+                                {/* Variation 0: Classic Curve */}
+                                {whipStyle === 0 && (
+                                    <path d="M0 20 C 50 80, 300 100, 500 80" stroke="url(#whipGrad)" strokeWidth="6" fill="none" strokeLinecap="round" className="animate-[whip_0.2s_ease-out_forwards]" />
+                                )}
+                                
+                                {/* Variation 1: Zig Zag */}
+                                {whipStyle === 1 && (
+                                    <path d="M0 20 L 100 80 L 200 40 L 300 90 L 500 70" stroke="url(#whipGrad)" strokeWidth="6" fill="none" strokeLinecap="round" className="animate-[whip_0.15s_ease-out_forwards]" />
+                                )}
+                                
+                                {/* Variation 2: Cross/X Slash */}
+                                {whipStyle === 2 && (
+                                    <g className="animate-[whip_0.15s_ease-out_forwards]">
+                                    <path d="M200 0 L 400 150" stroke="url(#whipGrad)" strokeWidth="8" fill="none" />
+                                    <path d="M200 150 L 400 0" stroke="url(#whipGrad)" strokeWidth="8" fill="none" />
+                                    </g>
+                                )}
+
+                                {/* Variation 3: Horizontal Slash */}
+                                {whipStyle === 3 && (
+                                    <path d="M50 50 L 550 50" stroke="white" strokeWidth="4" fill="none" strokeLinecap="round" className="animate-[whip_0.1s_linear_forwards]" style={{ filter: 'blur(2px)'}} />
+                                )}
+
+                            </svg>
+                        </div>
+                    )}
+
+                    {/* Slap Hands - Moved down-left relative to boss */}
+                    {isPlayerAttacking && selectedSkill === SkillType.SLAP && (
+                        <div className="absolute top-[50%] right-[20%] transform -translate-y-1/2 z-30">
+                            <span className="absolute text-6xl animate-ping opacity-75 text-white drop-shadow-lg">🖐️</span>
+                            <span className="absolute text-6xl animate-ping delay-100 ml-6 -mt-6 opacity-75 text-white drop-shadow-lg">🖐️</span>
+                        </div>
+                    )}
+
+                    {/* Kick Explosion */}
+                    {isPlayerAttacking && selectedSkill === SkillType.KICK && (
+                        <div className="absolute top-1/2 right-[15%] transform -translate-y-1/2 z-30 text-8xl animate-pulse drop-shadow-[0_0_20px_rgba(255,100,0,0.8)]">
+                            💥
+                        </div>
+                    )}
+
+                    {/* ULT: Only Splash at Boss, No visible Stream */}
+                    {ultStep === 3 && (
+                        // Origin moved to align with pump nozzle
+                        <div className="absolute bottom-[250px] left-[calc(58%)] w-[30vw] h-[100px] z-30 pointer-events-none">
+                            <div className="w-full h-full relative">
+                                {/* Splash at Boss */}
+                                <div className="absolute right-0 bottom-[-20px] text-6xl animate-ping">💦</div>
+                                <div className="absolute right-4 bottom-[-10px] text-6xl animate-ping delay-100">💩</div>
+                            </div>
+                        </div>
+                    )}
+                </>
+            );
+
+            // --- Screens ---
+
+            if (gameState === GameState.VICTORY) {
+                return (
+                    <div className="flex flex-col items-center justify-center h-full bg-slate-900 z-50 font-['DotGothic16'] relative overflow-hidden">
+                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-amber-700 via-stone-900 to-black opacity-80"></div>
+                        <div className="absolute top-0 left-0 w-full h-full opacity-30 animate-pulse bg-gradient-to-r from-yellow-600 via-transparent to-red-600 mix-blend-overlay"></div>
+
+                        <div className="z-10 text-center border-y-8 border-double border-yellow-500 bg-black/60 p-10 w-full backdrop-blur-sm">
+                            <h1 className="text-7xl font-black text-transparent bg-clip-text bg-gradient-to-b from-yellow-300 to-amber-700 mb-2 drop-shadow-[0_4px_0_rgba(0,0,0,1)] tracking-widest uppercase stroke-white" style={{ WebkitTextStroke: '1px #b45309' }}>
+                                复仇成功
+                            </h1>
+                            <h2 className="text-3xl text-yellow-500 font-bold tracking-[0.2em] mb-8 border-b border-yellow-800 inline-block">
+                                {bossInfo.name} 嘎了
+                            </h2>
+                            <div className="flex justify-center mb-8">
+                                <div className="w-20 h-40 filter drop-shadow-[0_0_15px_rgba(251,191,36,0.5)]">
+                                    <PixelPlayer pose="idle" facing="right" className="w-full h-full" />
+                                </div>
+                            </div>
+                            <button onClick={onRestart} className="px-10 py-4 bg-yellow-600 hover:bg-yellow-500 text-white border-2 border-yellow-400 shadow-[0_0_20px_rgba(234,179,8,0.5)] font-bold text-xl transition uppercase tracking-wider">
+                                Play Again
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (gameState === GameState.DEFEAT) {
+                return (
+                    <div className="flex flex-col items-center justify-center h-full bg-slate-900 z-50 font-['DotGothic16'] relative overflow-hidden">
+                        <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_var(--tw-gradient-stops))] from-blue-900 via-slate-900 to-black opacity-80"></div>
+                        
+                        <div className="absolute top-0 left-0 w-full h-full opacity-30 animate-pulse bg-gradient-to-r from-red-600 via-transparent to-blue-600 mix-blend-overlay"></div>
+
+                        <div className="z-10 text-center border-y-8 border-double border-red-600 bg-black/50 p-10 w-full backdrop-blur-sm">
+                            <h1 className="text-7xl font-black text-white mb-2 drop-shadow-[0_0_10px_rgba(255,0,0,0.8)] tracking-widest uppercase">
+                                你已被捕
+                            </h1>
+                            <h2 className="text-3xl text-red-500 font-bold tracking-[1em] mb-8 border-b border-red-900 inline-block">
+                                MISSION FAILED
+                            </h2>
+                            <div className="flex justify-center mb-8 grayscale opacity-70">
+                                <div className="w-20 h-40">
+                                    <PixelPlayer pose="idle" facing="front" className="w-full h-full" />
+                                </div>
+                            </div>
+                            <button onClick={onRestart} className="px-10 py-4 bg-red-700 text-white border-2 border-red-500 shadow-[0_0_20px_rgba(220,38,38,0.5)] font-bold text-xl hover:bg-red-600 transition uppercase tracking-wider">
+                                Re-Try
+                            </button>
+                        </div>
+                    </div>
+                );
+            }
+
+            // --- Main Play Render ---
+
+            return (
+                <div className={`w-full h-full relative overflow-hidden flex flex-col font-['DotGothic16'] select-none ${ultStep > 1 ? 'filter sepia hue-rotate-[-30deg] contrast-125' : ''}`}>
+                
+                {/* Background */}
+                <div className="absolute inset-0 bg-slate-900">
+                    <div className="absolute bottom-0 w-full h-1/4 bg-stone-900 border-t-4 border-black"></div>
+                    {/* Moon */}
+                    <div className="absolute top-10 left-10 w-24 h-24 rounded-full bg-amber-100 opacity-20 blur-sm shadow-[0_0_50px_rgba(255,255,255,0.2)]"></div>
+                </div>
+
+                {/* Main Scene Container */}
+                <div className="flex-1 relative w-full h-full">
+                    {renderUltMachinery()}
+                    {renderBoss()}
+                    {renderPlayer()}
+                    {renderEffects()}
+                </div>
+
+                {/* Quit Button: Moved to Bottom Right above Panel */}
+                <button 
+                    onClick={onRestart}
+                    className="absolute bottom-2 right-2 z-[60] bg-red-900/80 text-white px-4 py-2 border-2 border-red-500 text-sm font-bold hover:bg-red-800 active:scale-95 transition shadow-lg"
+                >
+                    退出
+                </button>
+
+                {/* Bottom HUD: High-End Controller */}
+                <div className="relative z-40 bg-gradient-to-b from-stone-900 to-black border-t-4 border-amber-700 p-4 pb-8 shadow-[0_-10px_30px_rgba(0,0,0,0.9)]">
+                    
+                    {/* Stacked Bars Container: Police & Rage */}
+                    <div className="absolute -top-16 left-0 w-full flex flex-col bg-black/80 backdrop-blur border-y border-amber-900/50">
+                        
+                        {/* Top Row: Police Progress */}
+                        <div className="w-full h-8 flex items-center px-4 border-b border-stone-800">
+                            <div className="mr-4 text-xs text-red-500 font-bold tracking-widest animate-pulse whitespace-nowrap min-w-[100px]">
+                                🚨 警察正在靠近...
+                            </div>
+                            <div className="flex-1 h-2 bg-stone-800 rounded-full overflow-hidden relative">
+                                <div 
+                                        className="h-full bg-gradient-to-r from-blue-900 to-blue-500 animate-pulse"
+                                        style={{ width: `${(timeLeft / GAME_DURATION_SEC) * 100}%`, transition: 'width 1s linear' }}
+                                />
+                            </div>
+                        </div>
+
+                        {/* Bottom Row: Rage Bar - Same style/size as Police */}
+                        <div className="w-full h-8 flex items-center px-4">
+                            <div className="mr-4 text-xs text-amber-500 font-bold tracking-widest whitespace-nowrap min-w-[100px]">
+                                🔥 怒气值
+                            </div>
+                            <div className="flex-1 h-2 bg-stone-800 rounded-full overflow-hidden relative">
+                                <div 
+                                    className="h-full bg-gradient-to-r from-orange-800 via-red-600 to-yellow-500 transition-all duration-300"
+                                    style={{ width: `${(rage / MAX_RAGE) * 100}%` }}
+                                />
+                                <div className="absolute inset-0 bg-[linear-gradient(90deg,transparent_2px,rgba(0,0,0,0.5)_2px)] bg-[length:10%_100%]"></div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <div className="flex items-center justify-between max-w-4xl mx-auto pt-2 gap-8">
+                        
+                        {/* LEFT SIDE: Skills & Ult */}
+                        <div className="flex flex-col items-center gap-4">
+                            
+                            {/* Skill Diamond Selector */}
+                            <div className="relative w-44 h-44">
+                                <div className="absolute inset-0 border-[6px] border-stone-800 rounded-full opacity-80 shadow-inner"></div>
+                                <div className="absolute inset-4 border border-stone-700 rounded-full opacity-50"></div>
+
+                                {/* Buttons logic remains same */}
+                                <button 
+                                    onClick={() => handleSkillSelect(SkillType.KICK)}
+                                    className={`absolute top-0 left-1/2 -translate-x-1/2 w-14 h-14 rounded-xl border-2 flex items-center justify-center transition-all shadow-[0_4px_0_#000] active:translate-y-1 active:shadow-none ${selectedSkill === SkillType.KICK ? 'bg-gradient-to-b from-amber-700 to-amber-900 border-amber-400 text-amber-100 z-10 scale-110 ring-2 ring-amber-500/50' : 'bg-stone-800 border-stone-600 text-stone-500 hover:bg-stone-700'}`}
+                                >
+                                    <span className="text-2xl filter drop-shadow">🦵</span>
+                                </button>
+                                <button 
+                                    onClick={() => handleSkillSelect(SkillType.SLAP)}
+                                    className={`absolute top-1/2 left-0 -translate-y-1/2 w-14 h-14 rounded-xl border-2 flex items-center justify-center transition-all shadow-[0_4px_0_#000] active:translate-y-1 active:shadow-none ${selectedSkill === SkillType.SLAP ? 'bg-gradient-to-b from-amber-700 to-amber-900 border-amber-400 text-amber-100 z-10 scale-110 ring-2 ring-amber-500/50' : 'bg-stone-800 border-stone-600 text-stone-500 hover:bg-stone-700'}`}
+                                >
+                                    <span className="text-2xl filter drop-shadow">🖐️</span>
+                                </button>
+                                <button 
+                                    onClick={() => handleSkillSelect(SkillType.WHIP)}
+                                    className={`absolute top-1/2 right-0 -translate-y-1/2 w-14 h-14 rounded-xl border-2 flex items-center justify-center transition-all shadow-[0_4px_0_#000] active:translate-y-1 active:shadow-none ${selectedSkill === SkillType.WHIP ? 'bg-gradient-to-b from-amber-700 to-amber-900 border-amber-400 text-amber-100 z-10 scale-110 ring-2 ring-amber-500/50' : 'bg-stone-800 border-stone-600 text-stone-500 hover:bg-stone-700'}`}
+                                >
+                                    <span className="text-2xl filter drop-shadow">🥢</span>
+                                </button>
+                                <button 
+                                    onClick={() => handleSkillSelect(SkillType.DUNG)}
+                                    className={`absolute bottom-0 left-1/2 -translate-x-1/2 w-14 h-14 rounded-xl border-2 flex items-center justify-center transition-all shadow-[0_4px_0_#000] active:translate-y-1 active:shadow-none ${selectedSkill === SkillType.DUNG ? 'bg-gradient-to-b from-amber-700 to-amber-900 border-amber-400 text-amber-100 z-10 scale-110 ring-2 ring-amber-500/50' : 'bg-stone-800 border-stone-600 text-stone-500 hover:bg-stone-700'}`}
+                                >
+                                    <span className="text-2xl filter drop-shadow">💩</span>
+                                </button>
+                            </div>
+
+                            {/* Ultimate Button */}
+                            <button
+                                onClick={() => {
+                                    if (rage >= MAX_RAGE) {
+                                        handleUltimate();
+                                    }
+                                }}
+                                disabled={rage < MAX_RAGE}
+                                className={`relative w-56 h-12 rounded overflow-hidden transition-all active:scale-95 group border-2 ${rage >= MAX_RAGE ? 'border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.5)] cursor-pointer' : 'border-stone-700 cursor-not-allowed opacity-50'}`}
+                            >
+                                <div className={`absolute inset-0 ${rage >= MAX_RAGE ? 'bg-gradient-to-r from-red-900 via-red-600 to-red-900 animate-[pulse_2s_infinite]' : 'bg-stone-800'}`}></div>
+                                
+                                <div className="absolute inset-0 flex items-center justify-center gap-3 z-10">
+                                    {rage < MAX_RAGE ? (
+                                        <span className="text-stone-500 text-sm tracking-widest font-bold">终结技（怒气未满）</span>
+                                    ) : (
+                                        <>
+                                            <span className="text-2xl animate-bounce">☠️</span>
+                                            <span className="text-amber-100 font-black tracking-widest drop-shadow-md text-sm">终结技·恒河之怒</span>
+                                            <span className="text-2xl animate-bounce">☠️</span>
+                                        </>
+                                    )}
+                                </div>
+                            </button>
+                        </div>
+
+                        {/* RIGHT SIDE: Big Attack Button */}
+                        <div className="flex flex-col items-center justify-center pb-2">
+                            <button
+                                onClick={handleAttack}
+                                disabled={ultStep > 0}
+                                className={`w-36 h-36 rounded-full border-8 shadow-[0_10px_0_#000] active:translate-y-2 active:shadow-none flex items-center justify-center transition-all relative overflow-hidden group ${
+                                    selectedSkill === SkillType.ULTIMATE 
+                                    ? 'bg-gradient-to-br from-red-600 to-red-800 border-red-900' 
+                                    : 'bg-gradient-to-br from-stone-200 to-stone-400 border-stone-500'
+                                }`}
+                            >
+                                {/* Inner Shine */}
+                                <div className="absolute top-0 left-0 w-full h-1/2 bg-white opacity-20 rounded-t-full pointer-events-none"></div>
+                                
+                                {/* Icon */}
+                                <div className="text-6xl drop-shadow-lg select-none transform group-active:scale-90 transition-transform z-10">
+                                    {SKILLS[selectedSkill].icon}
+                                </div>
+                            </button>
+                            
+                            <div className="mt-6">
+                                <div className="bg-stone-900 text-stone-500 text-xs px-3 py-1 rounded-full border border-stone-700 shadow-inner font-mono tracking-widest">
+                                    ATTACK
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+                </div>
+                </div>
+            );
+        };
+
+        // --- Component: App ---
+
+        const App = () => {
+            const [gameState, setGameState] = useState(GameState.MENU);
+            const [bossInfo, setBossInfo] = useState({ 
+                title: '领导', 
+                name: '张三', 
+                gender: 'male',
+                hasGlasses: true,
+                hairStyle: 'short'
+            });
+
+            const handleStartGame = (info) => {
+                setBossInfo(info);
+                setGameState(GameState.OPENING);
+            };
+
+            const handleOpeningComplete = () => {
+                setGameState(GameState.PLAYING);
+            };
+
+            const handleGameEnd = (result) => {
+                setGameState(result === 'win' ? GameState.VICTORY : GameState.DEFEAT);
+            };
+
+            const handleRestart = () => {
+                setGameState(GameState.MENU);
+            };
+
+            return (
+                <div className="w-full h-screen bg-black relative overflow-hidden text-white select-none font-['DotGothic16']">
+                {gameState === GameState.MENU && (
+                    <MainMenu onStart={handleStartGame} />
+                )}
+                
+                {gameState === GameState.OPENING && (
+                    <OpeningAnimation bossInfo={bossInfo} onComplete={handleOpeningComplete} />
+                )}
+
+                {(gameState === GameState.PLAYING || gameState === GameState.VICTORY || gameState === GameState.DEFEAT) && (
+                    <GameScene 
+                    gameState={gameState} 
+                    bossInfo={bossInfo} 
+                    onGameEnd={handleGameEnd} 
+                    onRestart={handleRestart}
+                    />
+                )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
